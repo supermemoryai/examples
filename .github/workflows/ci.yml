@@ -1,0 +1,78 @@
+name: Peak CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-code-sandbox:
+    name: Peak / test-code-sandbox
+    runs-on: peak-ubuntu-24.04-4
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: "code-sandbox"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "lts/*"
+          cache: "npm"
+          cache-dependency-path: "code-sandbox/package-lock.json"
+      - run: npm ci
+      - run: npm run build
+
+  test-knowledge-base:
+    name: Peak / test-knowledge-base
+    runs-on: peak-ubuntu-24.04-4
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: "knowledge-base"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "knowledge-base/requirements.txt"
+      - run: pip install -r requirements.txt
+      - name: "Validate Python syntax (no tests detected)"
+        run: |
+          python -I - <<'PY'
+          import os
+          import py_compile
+          import subprocess
+          
+          vendored = [f":(exclude,glob)**/{name}/**" for name in ("thirdparty", "third_party", "vendor")]
+          paths = subprocess.check_output(["git", "ls-files", "-z", "--", "*.py", *vendored]).split(b"\0")
+          paths = [os.fsdecode(path) for path in paths if path]
+          for path in paths:
+              py_compile.compile(path, doraise=True)
+          print(f"Validated syntax in {len(paths)} tracked Python files. No test suite was detected.")
+          PY
+
+  test-research-assistant:
+    name: Peak / test-research-assistant
+    runs-on: peak-ubuntu-24.04-4
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: "research-assistant"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "lts/*"
+          cache: "npm"
+          cache-dependency-path: "research-assistant/package-lock.json"
+      - run: npm ci
+      - run: npm run build
